@@ -220,6 +220,26 @@ For backwards compatibility and quick access, flat methods are also available. P
 | `ens.chordNoteNames` | getter `string[]` | e.g. `["G3", "Db4", "F#4"]` |
 | `ens.chordPretty` | getter `string` | Pretty display: `"A♭ m7"`, `"F♯ 13♯9"` |
 
+### Quarter tones and custom scales
+
+When the host's scale or chord has pitches between the keys (a quarter tone is sent as a decimal: `6.5` is G half-flat), or is a custom one this package has no table entry for, the room's own pitch list is used and nothing is rounded. Every `ens.scale.*` and `ens.chord.*` helper then plays those exact pitches as fractional note numbers, which Strudel plays in tune. Standard scales and chords are unaffected.
+
+A named Strudel scale only has 12 keys, so play scale steps with `ens.scale.degrees()` in place of `.scale(ens.strudelScale)`:
+
+```js
+note(ens.scale.degrees("0 2 4 <6 7>"))        // steps from the scale root, octave 3
+ens.scale.degrees(n("0 2 4").s("piano"), 4)   // n -> note, one octave up
+```
+
+| Property | Type | Description |
+|---|---|---|
+| `ens.scale.degrees(pat, octave = 3)` | pattern | Scale steps as exact notes; follows the room like the other helpers |
+| `ens.strudelScale` | signal `string` | For a quarter-tone scale: the standard scale formed by the keys that carry it (the Scale Navigator 12-key rule), e.g. `"D#:major"` |
+| `ens.state.scale.isMicrotonal` | `boolean` | `true` when the scale has pitches off the semitone grid |
+| `ens.state.scale.standIn` | object \| `null` | That standard scale, in full |
+
+`scaleFromMessage`, `chordFromMessage`, `scaleStepToNote`, and `twelveKeyProjection` are exported (also from `strudel-scalenav/scaleMessage`) for use without a room.
+
 ### Other
 
 | Property | Type | Description |

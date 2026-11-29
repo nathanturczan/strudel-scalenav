@@ -10,12 +10,14 @@
     "./scales": "./scales.js",
     "./chords": "./chords.js",
     "./resolver": "./resolver.js",
+    "./scaleMessage": "./scaleMessage.js",
     "./visual": "./visual.js",
     "./portal": "./portal.js"
   },
   "files": [
     "index.js",
     "resolver.js",
+    "scaleMessage.js",
     "scales.js",
     "chords.js",
     "visual.js",
@@ -55,6 +57,7 @@
     }
   },
   "scripts": {
+    "test": "node --test",
     "build": "esbuild index.js --bundle --format=esm --outfile=dist/strudel-scalenav.js --minify"
   },
   "engines": {

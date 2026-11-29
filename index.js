@@ -22,6 +22,15 @@ import {
 import { resolveScale, resolveChord, pcToNoteName, midiToNoteName, formatScaleName, formatChordName } from './resolver.js';
 import { getScaleColor, getPolygonVertices, drawScaleBadge, startBadgeDrawing, PITCH_CLASS_COLORS } from './visual.js';
 import { createPortalDock } from './portal.js';
+import {
+  scaleFromRoom,
+  chordFromRoom,
+  scaleFromMessage,
+  chordFromMessage,
+  scaleStepToNote,
+  stepValueToNote,
+  twelveKeyProjection,
+} from './scaleMessage.js';
 
 const FIREBASE_CONFIG = {
   apiKey: 'AIzaSyBiTTX24mBjypGdel2ARBx0UUvFQEaRDf4',
@@ -222,8 +231,8 @@ export async function joinEnsemble(roomId, options = {}) {
       const data = snap.data();
       const applySnapshot = () => {
         state.raw = data;
-        state.scale = resolveScale(data.scaleData);
-        state.chord = resolveChord(data.chordData);
+        state.scale = scaleFromRoom(data);
+        state.chord = chordFromRoom(data);
         state.bpm = typeof data.bpm === 'number' ? data.bpm : state.bpm;
         state.hostName = data.hostName ?? null;
         state.roomName = data.roomName ?? null;
@@ -364,6 +373,24 @@ export async function joinEnsemble(roomId, options = {}) {
 
     // ens.scale.block() - all scale notes as block chord
     block: () => makeBlock(() => (state.scale?.pitchClasses ?? []).map(pc => pc + 60)),
+
+    // ens.scale.degrees(pat) - scale steps as notes, like n(pat).scale(...),
+    // but taken from the room's own pitch list: quarter tones and custom
+    // scales play exactly as sent. Step 0 is the scale root in `octave`.
+    //   note(ens.scale.degrees("0 2 4 <6 7>"))
+    //   ens.scale.degrees(n("0 2 4").s("piano"))
+    degrees: (pat, octave = 3) => {
+      const reify = (typeof window !== 'undefined' && window.reify) || globalThis.reify;
+      const steps = typeof pat?.fmap === 'function' ? pat : typeof reify === 'function' ? reify(pat) : null;
+      if (typeof steps?.fmap !== 'function') {
+        throw new Error(
+          'strudel-scalenav: ens.scale.degrees() needs a Strudel pattern, e.g. ens.scale.degrees("0 2 4"). ' +
+            'Run this inside the Strudel REPL or pass a pattern from `@strudel/core`.',
+        );
+      }
+      // read the scale when the pattern is queried, so it follows the room
+      return steps.fmap((value) => stepValueToNote(state.scale, value, octave));
+    },
 
     // ens.scale.thirds.*
     thirds: {
@@ -622,3 +649,4 @@ export async function joinEnsemble(roomId, options = {}) {
 
 export { pcToNoteName, midiToNoteName, resolveScale, resolveChord, formatScaleName, formatChordName };
 export { getScaleColor, getPolygonVertices, drawScaleBadge, PITCH_CLASS_COLORS };
+export { scaleFromMessage, chordFromMessage, scaleStepToNote, twelveKeyProjection };
