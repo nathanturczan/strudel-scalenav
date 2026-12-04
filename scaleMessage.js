@@ -275,8 +275,53 @@ export function scaleFromRoom(data) {
   return sent && (!known || sent.isMicrotonal) ? sent : known;
 }
 
+/**
+ * A pitch as it sounds in a scale that bends some keys: a pitch the scale does not have, while the scale has a pitch
+ * off the semitone grid a quarter tone from it, takes the scale's pitch. Everything else is returned as it is.
+ */
+export function fitToScale(pitch, scalePitchClasses) {
+  if (!isNumber(pitch) || !isNumberList(scalePitchClasses)) return pitch;
+  const dist = (a, b) => { const d = Math.abs(wrap(a) - wrap(b)); return Math.min(d, 12 - d); };
+  if (scalePitchClasses.some((q) => dist(q, pitch) < EPS)) return pitch;
+  let best = null;
+  for (const q of scalePitchClasses) {
+    if (!offGrid(q)) continue;
+    const d = dist(q, pitch);
+    if (d > 0.51) continue;
+    if (best === null || d < dist(best, pitch) - EPS) best = q;
+  }
+  if (best === null) return pitch;
+  const up = wrap(best - wrap(pitch));
+  return Math.round((pitch + (up <= 6 ? up : up - 12)) * 1e6) / 1e6;
+}
+
+/**
+ * A chord as it sounds in the room's scale. A host can send a chord in 12-key terms beside a scale with quarter
+ * tones (a bent state keeps the chord's plain shape and bends the scale: F m11 under "A flat diatonic, G a quarter
+ * tone sharp", whose G is that bent G). Its pitch classes, voicing and root take the scale's bent pitches, so
+ * chord patterns (arp, block, the chord's notes) agree with scale patterns. A scale on the semitone grid changes
+ * nothing.
+ */
+export function fitChordToScale(chord, scale) {
+  if (!chord || !scale || !scale.isMicrotonal || (scale.period ?? 12) !== 12) return chord;
+  const fit = (x) => fitToScale(x, scale.pitchClasses);
+  const voicing = chord.voicing.map(fit);
+  const pitchClasses = normalizePitches(chord.pitchClasses.map(fit));
+  const root = wrap(fit(chord.root));
+  if (voicing.every((v, k) => v === chord.voicing[k]) && root === chord.root) return chord;
+  return {
+    ...chord,
+    root,
+    rootName: Number.isInteger(root) ? pcToNoteName(root) : pitchClassDisplayName(root),
+    voicing,
+    noteNames: voicing.map(noteDisplayName),
+    pitchClasses,
+    isMicrotonal: true,
+  };
+}
+
 export function chordFromRoom(data) {
   const known = resolveChord(data?.chordData);
   const sent = chordFromMessage(sentFor(data?.chordInfo, data?.chordData));
-  return sent && (!known || sent.isMicrotonal) ? sent : known;
+  return fitChordToScale(sent && (!known || sent.isMicrotonal) ? sent : known, scaleFromRoom(data));
 }
