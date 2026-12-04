@@ -268,3 +268,34 @@ test('room: a decimal chord is taken from chordInfo', () => {
   assert.deepEqual(chord.voicing, [53, 56, 60, 63, 66.5]);
   assert.deepEqual(chord.pitchClasses, [0, 3, 5, 6.5, 8]);
 });
+
+// --- a plain chord beside a scale that bends keys ---------------------------
+import { fitToScale, fitChordToScale, chordFromRoom as chordFromRoomFit } from '../scaleMessage.js';
+
+test('fitToScale: a pitch takes the scale\'s bent pitch a quarter tone away, and nothing else moves', () => {
+  const scale = [0, 1, 3, 5, 7.5, 8, 10];
+  assert.equal(fitToScale(7, scale), 7.5);
+  assert.equal(fitToScale(67, scale), 67.5);
+  assert.equal(fitToScale(8, scale), 8);
+  assert.equal(fitToScale(2, scale), 2);
+  assert.equal(fitToScale(0, [1, 3, 5, 6, 8, 10, 11.5]), -0.5);
+  assert.equal(fitToScale(7, [0, 2, 4, 5, 7, 9, 11]), 7);
+});
+
+test('chordFromRoom: a plain custom chord under a quarter-tone scale sounds the bent note', () => {
+  const room = {
+    scaleData: 'custom_s', chordData: 'customchord_c',
+    scaleInfo: { id: 'custom_s', name: 'diatonic (G quarter-sharp)', root: 8, pitchClasses: [0, 1, 3, 5, 7.5, 8, 10], isCustom: true },
+    chordInfo: { id: 'customchord_c', name: 'm11', root: 5, pitchClasses: [3, 5, 7, 8, 10], voicing: [53, 56, 63, 67, 70], isCustom: true },
+  };
+  const chord = chordFromRoomFit(room);
+  assert.deepEqual(chord.pitchClasses, [3, 5, 7.5, 8, 10]);
+  assert.deepEqual(chord.voicing, [53, 56, 63, 67.5, 70]);
+  assert.equal(chord.root, 5);
+  assert.equal(chord.isMicrotonal, true);
+});
+
+test('fitChordToScale: a scale on the semitone grid returns the very same chord', () => {
+  const chord = { root: 0, voicing: [60, 64, 67], pitchClasses: [0, 4, 7], isMicrotonal: false };
+  assert.equal(fitChordToScale(chord, { isMicrotonal: false, pitchClasses: [0, 2, 4, 5, 7, 9, 11] }), chord);
+});
