@@ -238,7 +238,11 @@ ens.scale.degrees(n("0 2 4").s("piano"), 4)   // n -> note, one octave up
 | `ens.state.scale.isMicrotonal` | `boolean` | `true` when the scale has pitches off the semitone grid |
 | `ens.state.scale.standIn` | object \| `null` | That standard scale, in full |
 
+Names (`ens.scalePretty`, `ens.chordPretty`, `ens.chordNoteNames`, the root names) write a quarter tone with the standard sign after the note's letter: G quarter-flat, A three-quarter-flat, C quarter-sharp. The signs are SMuFL code points (U+E280 to U+E283), the same ones Ensemble Jammer uses. `ens.showBadge()` draws them with a small bundled font; to show the names anywhere else, use a SMuFL font such as Bravura Text, or call `loadAccidentalsFont()` and put `'SN Accidentals'` first in the font list. A name a host sends in the old form ("G½♭") is rewritten the same way (`properAccidentals`). A host sends a custom scale's or chord's name without its root, so it is shown as root and name: "D♭ diatonic, G quarter-flat".
+
 `scaleFromMessage`, `chordFromMessage`, `scaleStepToNote`, and `twelveKeyProjection` are exported (also from `strudel-scalenav/scaleMessage`) for use without a room.
+
+The accidentals font is nine glyphs cut from Bravura Text (Copyright Steinberg Media Technologies GmbH), under the SIL Open Font License 1.1: see `fonts/OFL.txt`.
 
 ### Other
 

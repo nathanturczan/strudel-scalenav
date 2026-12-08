@@ -14,7 +14,10 @@ import {
   stepValueToNote,
   scaleFromRoom,
   chordFromRoom,
+  properAccidentals,
+  colorPitchClass,
 } from '../scaleMessage.js';
+import { getScaleColor, PITCH_CLASS_COLORS } from '../visual.js';
 
 // A quarter-tone scale: E-flat diatonic with D and G half-flat.
 const TWO_QUARTER_TONES = {
@@ -53,8 +56,14 @@ test('normalizePitches wraps, sorts and drops duplicates without rounding', () =
 
 test('pitchClassDisplayName names quarter tones and other decimals', () => {
   assert.equal(pitchClassDisplayName(3), 'E♭');
-  assert.equal(pitchClassDisplayName(6.5), 'G½♭');
-  assert.equal(pitchClassDisplayName(1.5), 'D½♭');
+  // the standard signs (SMuFL), the note as its letter and one sign, named from the key above
+  assert.equal(pitchClassDisplayName(6.5), 'G\uE280'); // G quarter-flat
+  assert.equal(pitchClassDisplayName(1.5), 'D\uE280'); // D quarter-flat
+  assert.equal(pitchClassDisplayName(7.5), 'A\uE281'); // under A-flat: A three-quarter-flat
+  assert.equal(pitchClassDisplayName(0.5), 'C\uE282'); // under C-sharp: C quarter-sharp
+  assert.equal(pitchClassDisplayName(5.5), 'F\uE282'); // under F-sharp: F quarter-sharp
+  assert.equal(pitchClassDisplayName(11.5), 'C\uE280'); // under C: C quarter-flat
+  for (let k = 0; k < 12; k++) assert.ok(!pitchClassDisplayName(k + 0.5).includes('½'));
   assert.equal(pitchClassDisplayName(6.69), 'G−31');
   assert.equal(pitchClassDisplayName(7.14), 'G+14');
 });
@@ -108,7 +117,8 @@ test('a quarter-tone scale keeps its exact pitches (two quarter tones, root 3)',
   assert.equal(scale.root, 3);
   assert.equal(scale.rootName, 'D#');
   assert.equal(scale.id, 'custom_two_quarter_tones');
-  assert.equal(scale.prettyName, 'two quarter tones');
+  // a host sends the name without its root; it is shown as "<root> <name>"
+  assert.equal(scale.prettyName, 'E♭ two quarter tones');
   assert.equal(scale.scaleClass, 'custom');
   assert.equal(scale.isCustom, true);
   assert.equal(scale.isMicrotonal, true);
@@ -166,10 +176,10 @@ test('a decimal chord keeps its exact pitches and voicing', () => {
   });
   assert.deepEqual(chord.pitchClasses, [0, 3, 5, 6.5, 8]);
   assert.deepEqual(chord.voicing, [53, 56, 60, 63, 66.5]);
-  assert.deepEqual(chord.noteNames, ['F3', 'G#3', 'C4', 'D#4', 'G½♭4']);
+  assert.deepEqual(chord.noteNames, ['F3', 'G#3', 'C4', 'D#4', 'G\uE2804']);
   assert.equal(chord.root, 5);
   assert.equal(chord.rootName, 'F');
-  assert.equal(chord.prettyName, 'Fm7 (G half-flat on top)');
+  assert.equal(chord.prettyName, 'F Fm7 (G half-flat on top)');
   assert.equal(chord.isMicrotonal, true);
 });
 
@@ -188,7 +198,38 @@ test('malformed messages give null', () => {
   assert.equal(scaleFromMessage({ root: 0, pitchClasses: [0, 2], period: 0 }), null);
   assert.equal(chordFromMessage(undefined), null);
   assert.equal(chordFromMessage({ root: 0 }), null);
-  assert.equal(chordFromMessage({ pitchClasses: [0, 4, 7] }), null);
+  assert.equal(chordFromMessage({ root: 'c', pitchClasses: [0, 4, 7] }), null);
+});
+
+test('a chord sent with no root (Rehearse sends null) takes its lowest voiced note, or its first pitch class', () => {
+  const voiced = chordFromMessage({ id: 'customchord_x', name: 'triad', root: null, pitchClasses: [0, 4, 7], voicing: [52, 55, 60], isCustom: true });
+  assert.equal(voiced.root, 4);
+  assert.deepEqual(voiced.voicing, [52, 55, 60]);
+  assert.equal(voiced.prettyName, 'triad'); // no root was named, so none is printed
+  const unvoiced = chordFromMessage({ pitchClasses: [7, 0, 4], voicing: null });
+  assert.equal(unvoiced.root, 7);
+  assert.deepEqual(unvoiced.voicing, [67, 72, 76]);
+});
+
+test('names from a room are rewritten with the proper signs, and nothing else is touched', () => {
+  assert.equal(properAccidentals('D♭ diatonic, G½♭'), 'D♭ diatonic, G\uE280');
+  assert.equal(properAccidentals('A♭ ½♭'), 'A\uE281');
+  assert.equal(properAccidentals('D♭ ½♯'), 'D\uE280');
+  assert.equal(properAccidentals('B♭ 1½♭'), 'B\uE264\uE280');
+  assert.equal(properAccidentals('F m11'), 'F m11');
+  const scale = scaleFromMessage({ id: 's', name: 'diatonic, G½♭', root: 1, pitchClasses: [0, 1, 3, 5, 6.5, 8, 10], isCustom: true });
+  assert.equal(scale.prettyName, 'D♭ diatonic, G\uE280');
+  const chord = chordFromMessage({ id: 'c', name: 'm7', root: 6.5, pitchClasses: [6.5, 10, 1.5, 5] });
+  assert.equal(chord.prettyName, 'G\uE280 m7');
+  assert.equal(chord.rootName, 'G\uE280');
+});
+
+test('a quarter-tone root takes the color of the note it is named after', () => {
+  assert.equal(colorPitchClass(6.5), 7);
+  assert.equal(colorPitchClass(11.5), 0);
+  assert.equal(colorPitchClass(3), 3);
+  assert.equal(getScaleColor(6.5, 'custom'), PITCH_CLASS_COLORS[7]);
+  assert.equal(getScaleColor(1, 'diatonic'), PITCH_CLASS_COLORS[1]);
 });
 
 test('room: a quarter-tone scale is taken from scaleInfo, whether or not its id is a bundled one', () => {
@@ -293,6 +334,17 @@ test('chordFromRoom: a plain custom chord under a quarter-tone scale sounds the 
   assert.deepEqual(chord.voicing, [53, 56, 63, 67.5, 70]);
   assert.equal(chord.root, 5);
   assert.equal(chord.isMicrotonal, true);
+  assert.equal(chord.prettyName, 'F m11'); // its root is not bent, so the name stands
+});
+
+test('chordFromRoom: a chord whose root the scale bends is named with the bent root', () => {
+  const chord = chordFromRoomFit({
+    scaleData: 'custom_s', chordData: 'g_m7-13',
+    scaleInfo: { id: 'custom_s', name: 'diatonic, G quarter-flat', root: 1, pitchClasses: [0, 1, 3, 5, 6.5, 8, 10], isCustom: true },
+  });
+  assert.equal(resolveChord('g_m7-13').prettyName, 'G m7');
+  assert.equal(chord.root, 6.5);
+  assert.equal(chord.prettyName, 'G\uE280 m7');
 });
 
 test('fitChordToScale: a scale on the semitone grid returns the very same chord', () => {

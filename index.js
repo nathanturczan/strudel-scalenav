@@ -20,7 +20,7 @@ import {
 } from 'firebase/firestore';
 
 import { resolveScale, resolveChord, pcToNoteName, midiToNoteName, formatScaleName, formatChordName } from './resolver.js';
-import { getScaleColor, getPolygonVertices, drawScaleBadge, startBadgeDrawing, PITCH_CLASS_COLORS } from './visual.js';
+import { getScaleColor, getPolygonVertices, drawScaleBadge, startBadgeDrawing, loadAccidentalsFont, PITCH_CLASS_COLORS } from './visual.js';
 import { createPortalDock } from './portal.js';
 import {
   scaleFromRoom,
@@ -30,7 +30,10 @@ import {
   scaleStepToNote,
   stepValueToNote,
   twelveKeyProjection,
+  properAccidentals,
+  pitchClassDisplayName,
 } from './scaleMessage.js';
+import { ACCIDENTALS_FONT_FAMILY } from './accidentalsFont.js';
 
 const FIREBASE_CONFIG = {
   apiKey: 'AIzaSyBiTTX24mBjypGdel2ARBx0UUvFQEaRDf4',
@@ -649,4 +652,5 @@ export async function joinEnsemble(roomId, options = {}) {
 
 export { pcToNoteName, midiToNoteName, resolveScale, resolveChord, formatScaleName, formatChordName };
 export { getScaleColor, getPolygonVertices, drawScaleBadge, PITCH_CLASS_COLORS };
-export { scaleFromMessage, chordFromMessage, scaleStepToNote, twelveKeyProjection };
+export { scaleFromMessage, chordFromMessage, scaleStepToNote, twelveKeyProjection, properAccidentals, pitchClassDisplayName };
+export { loadAccidentalsFont, ACCIDENTALS_FONT_FAMILY };
