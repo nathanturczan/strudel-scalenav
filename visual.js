@@ -1,5 +1,30 @@
 // Scale visualization helpers for Strudel's draw() API
 
+import { ACCIDENTALS_FONT_FAMILY, ACCIDENTALS_FONT_WOFF2_BASE64 } from './accidentalsFont.js';
+import { colorPitchClass } from './scaleMessage.js';
+
+// The quarter-tone signs in names are SMuFL code points; this registers the small font that draws them. It
+// resolves when the font is ready (or at once where there is no document, or it cannot load).
+let accidentalsFontReady = null;
+export function loadAccidentalsFont() {
+  if (accidentalsFontReady) return accidentalsFontReady;
+  if (typeof document === 'undefined' || typeof FontFace !== 'function' || !document.fonts) {
+    return (accidentalsFontReady = Promise.resolve(false));
+  }
+  try {
+    const face = new FontFace(
+      ACCIDENTALS_FONT_FAMILY,
+      `url(data:font/woff2;base64,${ACCIDENTALS_FONT_WOFF2_BASE64}) format('woff2')`,
+      { unicodeRange: 'U+E260-E264, U+E280-E283', sizeAdjust: '135%' }, // the size Ensemble Jammer draws them at
+    );
+    document.fonts.add(face);
+    accidentalsFontReady = face.load().then(() => true, () => false);
+  } catch {
+    accidentalsFontReady = Promise.resolve(false);
+  }
+  return accidentalsFontReady;
+}
+
 // Pitch class colors (same as Dashboard/Ensemble-Jammer)
 export const PITCH_CLASS_COLORS = {
   0: "#ff496d",  // C
@@ -24,9 +49,10 @@ function mapValue(n, inMin, inMax, outMin, outMax) {
  * Get color for a scale based on root and scale class.
  * Normal scales use pitch class colors.
  * Symmetric scales (whole_tone, octatonic, hexatonic) use grayscale.
+ * A quarter-tone root takes the color of the note it is named after (6.5, G quarter-flat, is G's).
  */
 export function getScaleColor(root, scaleClass) {
-  const pc = ((root % 12) + 12) % 12;
+  const pc = colorPitchClass(root);
 
   if (scaleClass === 'whole_tone') {
     const group = pc % 2;
@@ -217,6 +243,11 @@ export function startBadgeDrawing(stateGetter, options = {}) {
 
   const ctx = getCtx();
   let lastKey = null;
+  // names with quarter-tone signs are drawn again once the font that holds the signs is in
+  const textFont = `'${ACCIDENTALS_FONT_FAMILY}', monospace`;
+  loadAccidentalsFont().then(() => {
+    lastKey = null;
+  });
 
   // Room label: rehearsal rooms are amber, everything else is "live" green.
   const roomId = stateGetter.roomId || '';
@@ -277,10 +308,10 @@ export function startBadgeDrawing(stateGetter, options = {}) {
     // Draw text labels
     if (showText) {
       ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 19px monospace';
+      ctx.font = `bold 19px ${textFont}`;
       ctx.fillText(currentScale, x + 70, y - 4);
 
-      ctx.font = '17px monospace';
+      ctx.font = `17px ${textFont}`;
       ctx.fillStyle = '#aaaaaa';
       ctx.fillText(currentChord, x + 70, y + 18);
     }

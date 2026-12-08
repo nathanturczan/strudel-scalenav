@@ -28,15 +28,68 @@ export function normalizePitches(pitches, period = 12) {
   return out;
 }
 
-/** Display name of a pitch class, decimals included: "E♭", "G½♭" (6.5), "G−31" (cents off the nearest note). */
+// Quarter-tone accidentals: the standard signs (Stein-Zimmermann, as LilyPond and every engraver draw them),
+// the note as its letter and one sign, never "½♭". They are SMuFL code points, the same ones Ensemble Jammer
+// uses; the badge draws them with the small font in accidentalsFont.js (cut from Bravura Text, SIL OFL). Any
+// other place that shows these names needs a SMuFL font (Bravura Text, or that font) to draw the sign.
+export const QUARTER_FLAT = '';
+export const THREE_QUARTER_FLAT = '';
+export const QUARTER_SHARP = '';
+export const THREE_QUARTER_SHARP = '';
+const DOUBLE_FLAT = '';
+
+// The quarter tone just below each key, named from that key, lowered: under a natural the letter quarter-flat
+// (6.5: G), under a flat the letter three-quarter-flat (7.5: A), under a sharp the letter quarter-sharp (0.5: C).
+const QUARTER_BELOW = [
+  'C' + QUARTER_FLAT, 'C' + QUARTER_SHARP, 'D' + QUARTER_FLAT, 'E' + THREE_QUARTER_FLAT,
+  'E' + QUARTER_FLAT, 'F' + QUARTER_FLAT, 'F' + QUARTER_SHARP, 'G' + QUARTER_FLAT,
+  'A' + THREE_QUARTER_FLAT, 'A' + QUARTER_FLAT, 'B' + THREE_QUARTER_FLAT, 'B' + QUARTER_FLAT,
+];
+
+/** Display name of a pitch class, decimals included: "E♭", G quarter-flat (6.5), "G−31" (cents off the nearest note). */
 export function pitchClassDisplayName(pc) {
   const p = wrap(pc);
   const nearest = Math.round(p);
   if (Math.abs(p - nearest) < 0.005) return DISPLAY_NAMES[nearest % 12];
-  if (Math.abs(p - Math.floor(p) - 0.5) < 0.005) return `${DISPLAY_NAMES[(Math.floor(p) + 1) % 12]}½♭`;
+  if (Math.abs(p - Math.floor(p) - 0.5) < 0.005) return QUARTER_BELOW[(Math.floor(p) + 1) % 12];
   const cents = Math.round((p - nearest) * 100);
   return `${DISPLAY_NAMES[nearest % 12]}${cents > 0 ? '+' : '−'}${Math.abs(cents)}`;
 }
+
+/**
+ * Text that writes a quarter tone the old way ("G½♭", "A♭ ½♭", "D♭ ½♯", "B♭ 1½♭": names typed by a host, a
+ * cartridge's scale labels, older Dashboards) rewritten with the proper signs. Every name taken from a room
+ * passes through here. Mirrors Ensemble Jammer's properAccidentals.
+ */
+export function properAccidentals(text) {
+  if (typeof text !== 'string' || text.indexOf('½') < 0) return text;
+  const sign = (acc, n, dir) => {
+    // the letter's own accidental in quarter tones, plus the bend
+    const q = (acc === '♭' ? -2 : acc === '♯' ? 2 : 0) + (n === '1' ? 3 : 1) * (dir === '♭' ? -1 : 1);
+    switch (q) {
+      case -5: return DOUBLE_FLAT + QUARTER_FLAT;
+      case -3: return THREE_QUARTER_FLAT;
+      case -1: return QUARTER_FLAT;
+      case 1: return QUARTER_SHARP;
+      case 3: return THREE_QUARTER_SHARP;
+      default: return q < 0 ? '♭' + QUARTER_FLAT : '♯' + QUARTER_SHARP;
+    }
+  };
+  return text
+    .replace(/([A-G])([♭♯]?) ?(1?)½([♭♯])/g, (_m, l, a, n, d) => l + sign(a, n, d))
+    .replace(/½♭/g, QUARTER_FLAT)
+    .replace(/½♯/g, QUARTER_SHARP);
+}
+
+/** The pitch class whose color and letter a pitch takes: itself on the grid, the upper note for a quarter tone. */
+export function colorPitchClass(pc) {
+  const p = wrap(pc);
+  if (Math.abs(p - Math.floor(p) - 0.5) < 0.005) return (Math.floor(p) + 1) % 12;
+  return Math.round(p) % 12;
+}
+
+// A host sends a name without its root (receivers print "<root> <name>"), as the Dashboard and Jammer show it.
+const displayName = (rootName, name) => properAccidentals(`${rootName ?? ''} ${name ?? ''}`.trim());
 
 // Name of a note number that may sit between keys: the octave is that of the key it is named after.
 function noteDisplayName(midi) {
@@ -180,7 +233,7 @@ export function scaleFromMessage(info) {
     pitchClasses,
     scaleClass: typeof info.scaleClass === 'string' && info.scaleClass ? info.scaleClass : 'custom',
     strudelScale: standIn?.strudelScale ?? null,
-    prettyName: typeof info.name === 'string' && info.name ? info.name : id,
+    prettyName: typeof info.name === 'string' && info.name ? displayName(pitchClassDisplayName(root), info.name) : id,
     isCustom: info.isCustom === true,
     isMicrotonal,
     standIn,
@@ -197,18 +250,21 @@ export function scaleFromMessage(info) {
  */
 export function chordFromMessage(info) {
   if (!info || typeof info !== 'object') return null;
-  if (!isNumber(info.root)) return null;
   const hasVoicing = isNumberList(info.voicing);
   const hasPitchClasses = isNumberList(info.pitchClasses);
   if (!hasVoicing && !hasPitchClasses) return null;
-
-  const root = wrap(info.root);
+  // Rehearse sends `root: null` for a custom chord that names no root: its lowest voiced note stands in, and
+  // without a voicing its first pitch class.
+  const hasRoot = isNumber(info.root);
+  if (!hasRoot && info.root !== null && info.root !== undefined) return null;
+  const root = wrap(hasRoot ? info.root : hasVoicing ? Math.min(...info.voicing) : info.pitchClasses[0]);
   const pitchClasses = normalizePitches(hasPitchClasses ? info.pitchClasses : info.voicing);
   const voicing = hasVoicing
     ? [...info.voicing]
     : pitchClasses.map((pc) => 60 + pc + (pc < root - EPS ? 12 : 0)).sort((a, b) => a - b);
   const id = typeof info.id === 'string' && info.id ? info.id : 'custom';
-  const name = typeof info.name === 'string' && info.name ? info.name : id;
+  const hasName = typeof info.name === 'string' && info.name;
+  const name = hasName ? properAccidentals(info.name) : id;
 
   return {
     id,
@@ -218,7 +274,8 @@ export function chordFromMessage(info) {
     voicing,
     noteNames: voicing.map(noteDisplayName),
     pitchClasses,
-    prettyName: name,
+    // a named root is printed before the name, as the Dashboard and Jammer show a custom chord
+    prettyName: hasName && hasRoot ? displayName(pitchClassDisplayName(root), info.name) : name,
     isCustom: info.isCustom === true,
     isMicrotonal: pitchClasses.some(offGrid) || voicing.some(offGrid),
   };
@@ -309,10 +366,17 @@ export function fitChordToScale(chord, scale) {
   const pitchClasses = normalizePitches(chord.pitchClasses.map(fit));
   const root = wrap(fit(chord.root));
   if (voicing.every((v, k) => v === chord.voicing[k]) && root === chord.root) return chord;
+  // a bent root is written bent in the chord's name too ("G m7" on a G a quarter tone sharp)
+  const was = `${pitchClassDisplayName(chord.root)} `;
+  const prettyName =
+    root !== chord.root && typeof chord.prettyName === 'string' && chord.prettyName.startsWith(was)
+      ? `${pitchClassDisplayName(root)} ${chord.prettyName.slice(was.length)}`
+      : chord.prettyName;
   return {
     ...chord,
     root,
     rootName: Number.isInteger(root) ? pcToNoteName(root) : pitchClassDisplayName(root),
+    prettyName,
     voicing,
     noteNames: voicing.map(noteDisplayName),
     pitchClasses,

@@ -18,6 +18,8 @@
     "index.js",
     "resolver.js",
     "scaleMessage.js",
+    "accidentalsFont.js",
+    "fonts",
     "scales.js",
     "chords.js",
     "visual.js",
